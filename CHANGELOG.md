@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.2.17](https://github.com/itsOmidKarami/jellygrab/compare/v0.2.16...v0.2.17) (2026-12-17)
+
+
+### Bug Fixes
+
+* **deps:** bump fastapi from 0.162.0 to 0.162.5 ([#97](https://github.com/itsOmidKarami/jellygrab/issues/97)) ([4ddb25d](https://github.com/itsOmidKarami/jellygrab/commit/4ddb25df24c346c2581825dce4a378fb95bfc75d))
+* **deps:** bump fastapi from 0.162.5 to 0.165.0 ([#102](https://github.com/itsOmidKarami/jellygrab/issues/102)) ([6d950b1](https://github.com/itsOmidKarami/jellygrab/commit/6d950b12f4d7e47575c76c0e793328af478bf981))
+* **deps:** bump httpx from 0.28.1 to 0.29.0 ([#106](https://github.com/itsOmidKarami/jellygrab/issues/106)) ([f131ba2](https://github.com/itsOmidKarami/jellygrab/commit/f131ba2b142a95ce02906e16b1891093a2db4054))
+* **deps:** bump lxml from 6.1.3 to 6.2.1 ([#105](https://github.com/itsOmidKarami/jellygrab/issues/105)) ([de34a8e](https://github.com/itsOmidKarami/jellygrab/commit/de34a8e3191db77c6198510801904da030a8ae10))
+* **deps:** bump pydantic from 2.14.2 to 2.14.3 ([#96](https://github.com/itsOmidKarami/jellygrab/issues/96)) ([b84891d](https://github.com/itsOmidKarami/jellygrab/commit/b84891dfeb8a85b9c882d0d5408d84c55490d571))
+* **deps:** bump pydantic from 2.14.3 to 2.14.4 ([#103](https://github.com/itsOmidKarami/jellygrab/issues/103)) ([fbb5239](https://github.com/itsOmidKarami/jellygrab/commit/fbb52397ea1a38ebc6baccdce06a43cb21d6f597))
+
 ## [0.2.16](https://github.com/itsOmidKarami/jellygrab/compare/v0.2.15...v0.2.16) (2026-11-15)
 
 
