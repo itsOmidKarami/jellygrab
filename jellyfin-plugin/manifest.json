@@ -8,6 +8,30 @@
     "category": "General",
     "versions": [
       {
+        "version": "0.2.19.0",
+        "changelog": "Release v0.2.19",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/itsOmidKarami/jellygrab/releases/download/v0.2.19/jellygrab-jellyfin-12.0.0.zip",
+        "checksum": "19bf18d20500b69d123932b65317d7b5",
+        "timestamp": "2026-12-22T20:57:52Z"
+      },
+      {
+        "version": "0.2.19.0",
+        "changelog": "Release v0.2.19",
+        "targetAbi": "10.11.0.0",
+        "sourceUrl": "https://github.com/itsOmidKarami/jellygrab/releases/download/v0.2.19/jellygrab-jellyfin-10.11.8.zip",
+        "checksum": "2ae2c9e446674d4c4fceb11f1b7b062d",
+        "timestamp": "2026-12-22T20:57:52Z"
+      },
+      {
+        "version": "0.2.19.0",
+        "changelog": "Release v0.2.19",
+        "targetAbi": "10.10.0.0",
+        "sourceUrl": "https://github.com/itsOmidKarami/jellygrab/releases/download/v0.2.19/jellygrab-jellyfin-10.10.7.zip",
+        "checksum": "785aabf185ebccc2817cb8d4bdfaa447",
+        "timestamp": "2026-12-22T20:57:52Z"
+      },
+      {
         "version": "0.2.18.0",
         "changelog": "Release v0.2.18",
         "targetAbi": "12.0.0.0",
