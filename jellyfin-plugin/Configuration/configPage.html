@@ -135,7 +135,7 @@
               '<div style="padding:10px;display:flex;flex-direction:column;gap:6px;">' +
                 '<div style="font-weight:600;font-size:13px;">' + escapeHtml(h.title) + '</div>' +
                 '<div style="font-size:11px;color:#8a98a8;">' + (h.year ? escapeHtml(h.year) + ' · ' : '') + h.kind + ' ' + inLib + '</div>' +
-                '<div class="jnOpts" data-detail="' + encodeURIComponent(h.detail_url) + '" data-title="' + encodeURIComponent(h.title) + '">' +
+                '<div class="jnOpts" data-detail="' + encodeURIComponent(h.detail_url) + '" data-title="' + encodeURIComponent(h.title) + '" data-kind="' + encodeURIComponent(h.kind || "") + '" data-year="' + encodeURIComponent(h.year || "") + '">' +
                   '<button is="emby-button" type="button" class="raised jnLoadOpts" style="font-size:12px;padding:6px 10px;">Load options</button>' +
                 '</div>' +
               '</div>';
@@ -149,6 +149,8 @@
         function loadOptions(container) {
           const detail = decodeURIComponent(container.dataset.detail);
           const title = decodeURIComponent(container.dataset.title);
+          const kind = decodeURIComponent(container.dataset.kind || "");
+          const year = decodeURIComponent(container.dataset.year || "");
           container.innerHTML = '<span class="fieldDescription">Loading…</span>';
           api("/api/options?detail_url=" + encodeURIComponent(detail))
             .then(opts => {
@@ -160,19 +162,41 @@
                 b.type = "button";
                 b.className = "raised";
                 b.style.cssText = "font-size:11px;padding:4px 8px;margin:2px;";
-                b.textContent = o.quality + (o.size ? " · " + o.size : "");
-                b.addEventListener("click", () => startDownload(title, o.url, b));
+                // Series packs have an empty `url`; their links are in `episodes`.
+                const isPack = !!(o.episodes && o.episodes.length);
+                const packLabel = isPack
+                  ? "Season " + (o.season || "?") + " · " + o.episodes.length + " episode" + (o.episodes.length === 1 ? "" : "s") + " · "
+                  : "";
+                b.textContent = packLabel + o.quality + (o.size ? " · " + o.size : "");
+                b.addEventListener("click", () => isPack
+                  ? startSeriesPack(title, year, o.season, o.episodes, b)
+                  : startDownload(title, o.url, b, kind, year));
                 container.appendChild(b);
               });
             })
             .catch(e => { container.innerHTML = '<span class="fieldDescription">' + escapeHtml(e.message) + '</span>'; });
         }
 
-        function startDownload(title, url, btn) {
+        function startDownload(title, url, btn, kind, year) {
           btn.disabled = true;
           btn.textContent = "Queued…";
-          api("/api/download", { method: "POST", body: JSON.stringify({ title: title, url: url }) })
+          api("/api/download", { method: "POST", body: JSON.stringify({ title: title, url: url, kind: kind || "unknown", year: year || null }) })
             .then(() => { btn.textContent = "Queued ✓"; refreshJobs(); })
+            .catch(e => { btn.disabled = false; btn.textContent = "Retry"; showError(e.message); });
+        }
+
+        function startSeriesPack(title, year, season, episodes, btn) {
+          btn.disabled = true;
+          btn.textContent = "Queuing " + episodes.length + "…";
+          api("/api/download/series-pack", {
+            method: "POST",
+            body: JSON.stringify({ title: title, year: year || null, season: season || null, episodes: episodes }),
+          })
+            .then(r => {
+              btn.textContent = "Queued " + r.job_ids.length +
+                (r.skipped ? ", skipped " + r.skipped + " (already downloaded or in progress)" : "") + " ✓";
+              refreshJobs();
+            })
             .catch(e => { btn.disabled = false; btn.textContent = "Retry"; showError(e.message); });
         }
 

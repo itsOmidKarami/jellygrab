@@ -32,6 +32,20 @@ _slots = asyncio.Semaphore(settings.max_concurrent_downloads)
 _tasks: dict[str, asyncio.Task] = {}
 
 
+def clean_url(url: str | None) -> str | None:
+    """Trim a download URL; None if it isn't an absolute http(s) URL.
+
+    curl reports an empty or relative URL as an opaque "Failed to getinfo
+    1048577, curl: (27)" error, so catch those before queueing a job.
+    """
+    url = (url or "").strip()
+    try:
+        parsed = urlparse(url)
+    except ValueError:
+        return None
+    return url if parsed.scheme in ("http", "https") and parsed.hostname else None
+
+
 def _filename_from_url(url: str) -> str:
     name = Path(unquote(urlparse(url).path)).name
     return name or "download.bin"
@@ -124,8 +138,9 @@ async def enqueue_series_pack(
     job_ids: list[str] = []
     skipped = 0
     for ep in episodes:
-        url = ep.get("url")
+        url = clean_url(ep.get("url"))
         if not url:
+            log.warning("%s: no valid URL for season %s episode %s: %r", title, season, ep.get("episode"), ep.get("url"))
             continue
         target = base / _filename_from_url(url)
         if target.exists():
