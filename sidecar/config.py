@@ -23,6 +23,8 @@ class Settings:
     flaresolverr_session: str
     flaresolverr_timeout_ms: int
     max_concurrent_downloads: int
+    subsource_api_key: str
+    subtitle_languages: tuple[str, ...]
 
 
 def load_settings() -> Settings:
@@ -51,6 +53,10 @@ def load_settings() -> Settings:
         flaresolverr_timeout_ms=int(os.getenv("FLARESOLVERR_TIMEOUT_MS", "60000")),
         # 0 or less would block every download forever, so floor at 1.
         max_concurrent_downloads=max(1, int(os.getenv("MAX_CONCURRENT_DOWNLOADS", "3"))),
+        subsource_api_key=os.getenv("SUBSOURCE_API_KEY", "").strip(),
+        subtitle_languages=tuple(
+            code.strip() for code in os.getenv("SUBTITLE_LANGUAGES", "fa").split(",") if code.strip()
+        ),
     )
 
 
