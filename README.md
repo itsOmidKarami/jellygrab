@@ -56,6 +56,14 @@ jellygrab/
    [jellyfin-plugin/README.md](jellyfin-plugin/README.md)
 4. In Jellyfin: Dashboard → Plugins → My Plugins → JellyGrab → set the sidecar URL
 
+## Persian Subtitles
+
+Set `SUBSOURCE_API_KEY` in `.env` (free, from the API tab of your
+[subsource.net](https://subsource.net) account) and each finished movie or episode
+also gets a Persian subtitle, saved next to it as `<video name>.fa.srt` in UTF-8.
+If none is found the video is kept as is; the reason is in the sidecar log. Uploads
+that are `.rar` archives or have no `.srt` inside are skipped.
+
 ## Included Scrapers
 
 ### 30nama (`sidecar/scrapers/nama/`)
