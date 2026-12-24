@@ -99,6 +99,11 @@ LANGUAGES = {
 }
 
 
+def display_name(code: str) -> str:
+    special = {"fa": "Persian", "zh": "Chinese"}
+    return special.get(code) or LANGUAGES[code].name.replace("_", " ").title()
+
+
 def _wanted_languages(codes: Iterable[str]) -> list[str]:
     known = {code.lower(): code for code in LANGUAGES}
     wanted = []
