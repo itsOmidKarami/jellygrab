@@ -186,13 +186,13 @@ async def _run_download(job_id: str) -> None:
         # Runs as a fire-and-forget task, so nothing else would ever see this.
         log.exception("job %s: download task crashed", job_id)
         raise
-    # Fetch the subtitle and refresh after releasing the slot so the next queued job can start. Kept
-    # outside the try above so a cancel here can't mark a finished job "cancelled".
+    # Fetch subtitles and refresh after releasing the slot so the next queued job
+    # can start. Kept outside the try above so a cancel here can't mark a finished job "cancelled".
     if completed:
         if job is not None and job.media is not None:
-            # Before the refresh, so Jellyfin sees the video and subtitle together.
+            # Before the refresh, so Jellyfin sees the video and subtitles together.
             result = await subtitles.fetch(Path(job.target_path), job.media)
-            await queue.update(job_id, subtitle=result)
+            await queue.update(job_id, subtitles=result)
         try:
             await jellyfin.refresh_library()
         except Exception as exc:  # noqa: BLE001

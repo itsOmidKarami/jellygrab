@@ -1,4 +1,4 @@
-"""Persian subtitles from SubSource, saved beside finished downloads."""
+"""Subtitles from SubSource, saved beside finished downloads."""
 
 import dataclasses
 import io
@@ -9,6 +9,7 @@ import downloader
 import httpx
 import pytest
 import subtitles
+from config import load_settings
 from job_queue import JobQueue
 from subtitles import MediaInfo
 
@@ -48,7 +49,9 @@ class FakeSubSource:
         if path == "/movies/search":
             return httpx.Response(200, json={"success": True, "data": self.titles})
         if path == "/subtitles":
-            return httpx.Response(200, json={"success": True, "data": self.uploads})
+            language = request.url.params["language"]
+            data = [u for u in self.uploads if u.get("language", "farsi_persian") == language]
+            return httpx.Response(200, json={"success": True, "data": data})
         return httpx.Response(200, content=self.archives[int(path.split("/")[2])])
 
 
@@ -59,7 +62,7 @@ def api(monkeypatch):
     monkeypatch.setattr(
         subtitles.httpx, "AsyncClient", lambda **kw: real_client(transport=httpx.MockTransport(fake), **kw)
     )
-    monkeypatch.setattr(subtitles, "settings", dataclasses.replace(subtitles.settings, subsource_api_key="k"))
+    monkeypatch.setattr(subtitles, "settings", dataclasses.replace(subtitles.settings, subsource_api_key="k", subtitle_languages=("fa",)))
     return fake
 
 
@@ -75,7 +78,7 @@ async def test_movie_subtitle_is_named_after_the_video(api, tmp_path):
     movie(api)
     api.add(1, "Film.2020.1080p.WEB-DL", zipped({"x.srt": srt("سلام")}))
 
-    assert await subtitles.fetch(tmp_path / "Film.2020.1080p.mkv", MOVIE) == "downloaded"
+    assert await subtitles.fetch(tmp_path / "Film.2020.1080p.mkv", MOVIE) == {"fa": "downloaded"}
 
     assert [p.name for p in tmp_path.iterdir()] == ["Film.2020.1080p.fa.srt"]
     assert (tmp_path / "Film.2020.1080p.fa.srt").read_bytes().decode("utf-8") == srt("سلام")
@@ -89,7 +92,7 @@ async def test_other_encodings_become_utf8(api, tmp_path, encoding):
     movie(api)
     api.add(1, "Film", zipped({"x.srt": srt("سلام دنيا").encode(encoding)}))
 
-    assert await subtitles.fetch(tmp_path / "Film.mkv", MOVIE) == "downloaded"
+    assert await subtitles.fetch(tmp_path / "Film.mkv", MOVIE) == {"fa": "downloaded"}
     assert (tmp_path / "Film.fa.srt").read_bytes().decode("utf-8") == srt("سلام دنيا")
 
 
@@ -109,7 +112,7 @@ async def test_falls_through_unusable_uploads(api, tmp_path):
     api.add(3, "Film", zipped({"x.ass": "[Script Info]"}))
     api.add(4, "Film", zipped({"en.srt": srt("Hello"), "fa.srt": srt("سلام")}))
 
-    assert await subtitles.fetch(tmp_path / "Film.mkv", MOVIE) == "downloaded"
+    assert await subtitles.fetch(tmp_path / "Film.mkv", MOVIE) == {"fa": "downloaded"}
     assert "سلام" in (tmp_path / "Film.fa.srt").read_text("utf-8")
 
 
@@ -121,7 +124,7 @@ async def test_season_pack_yields_the_right_episode(api, tmp_path, names):
     show(api)
     api.add(1, "MobLand.S01.1080p.WEB-DL", zipped({names[0]: srt("یک"), names[1]: srt("دو")}))
 
-    assert await subtitles.fetch(tmp_path / "MobLand.S01E02.mkv", EPISODE) == "downloaded"
+    assert await subtitles.fetch(tmp_path / "MobLand.S01E02.mkv", EPISODE) == {"fa": "downloaded"}
     assert "دو" in (tmp_path / "MobLand.S01E02.fa.srt").read_text("utf-8")
     params = api.requests[1].url.params
     assert (params["seasonNumber"], params["episodeNumber"]) == ("1", "2")
@@ -141,14 +144,14 @@ async def test_never_uses_another_episodes_subtitle(api, tmp_path, release, name
     show(api)
     api.add(1, release, zipped({name: srt("سلام")}))
 
-    assert await subtitles.fetch(tmp_path / "MobLand.S01E02.mkv", EPISODE) == "not_found"
+    assert await subtitles.fetch(tmp_path / "MobLand.S01E02.mkv", EPISODE) == {"fa": "not_found"}
     assert list(tmp_path.iterdir()) == []
 
 
 async def test_single_episode_upload_with_unnumbered_file(api, tmp_path):
     show(api)
     api.add(1, "MobLand.S01E02.WEB-DL", zipped({"persian.srt": srt("سلام")}))
-    assert await subtitles.fetch(tmp_path / "MobLand.S01E02.mkv", EPISODE) == "downloaded"
+    assert await subtitles.fetch(tmp_path / "MobLand.S01E02.mkv", EPISODE) == {"fa": "downloaded"}
 
 
 @pytest.mark.parametrize(
@@ -181,7 +184,7 @@ async def test_off_without_api_key(api, tmp_path, monkeypatch):
 
 async def test_keeps_existing_subtitle(api, tmp_path):
     (tmp_path / "Film.fa.srt").write_text("mine")
-    assert await subtitles.fetch(tmp_path / "Film.mkv", MOVIE) == "exists"
+    assert await subtitles.fetch(tmp_path / "Film.mkv", MOVIE) == {"fa": "exists"}
     assert (tmp_path / "Film.fa.srt").read_text() == "mine"
     assert api.requests == []
 
@@ -198,7 +201,7 @@ async def test_keeps_existing_subtitle(api, tmp_path):
 )
 async def test_api_errors_are_reported_not_raised(api, tmp_path, response):
     api.override = lambda _: response
-    assert await subtitles.fetch(tmp_path / "Film.mkv", MOVIE) == "failed"
+    assert await subtitles.fetch(tmp_path / "Film.mkv", MOVIE) == {"fa": "failed"}
 
 
 async def test_waits_out_a_short_rate_limit(api, tmp_path, monkeypatch):
@@ -211,7 +214,7 @@ async def test_waits_out_a_short_rate_limit(api, tmp_path, monkeypatch):
         waits.append(seconds)
 
     monkeypatch.setattr(subtitles.asyncio, "sleep", _sleep)
-    assert await subtitles.fetch(tmp_path / "Film.mkv", MOVIE) == "downloaded"
+    assert await subtitles.fetch(tmp_path / "Film.mkv", MOVIE) == {"fa": "downloaded"}
     assert waits == [7]
 
 
@@ -224,7 +227,7 @@ async def test_download_fetches_subtitle_before_library_refresh(tmp_path, monkey
 
     async def _fetch(video: Path, media: MediaInfo):
         calls.append((video.name, media))
-        return "downloaded"
+        return {"fa": "downloaded"}
 
     async def _refresh():
         calls.append("refresh")
@@ -241,4 +244,68 @@ async def test_download_fetches_subtitle_before_library_refresh(tmp_path, monkey
     await downloader._tasks[job_id]
 
     assert calls == ([("MobLand.S01E02.mkv", EPISODE), "refresh"] if completed else [])
-    assert downloader.queue.get(job_id).to_dict()["subtitle"] == ("downloaded" if completed else None)
+    assert downloader.queue.get(job_id).to_dict()["subtitles"] == ({"fa": "downloaded"} if completed else None)
+
+
+def languages(monkeypatch, *codes):
+    monkeypatch.setattr(subtitles, "settings", dataclasses.replace(subtitles.settings, subtitle_languages=codes))
+
+
+async def test_saves_one_file_per_language(api, tmp_path, monkeypatch):
+    languages(monkeypatch, "fa", "en", "nl")
+    movie(api)
+    api.add(1, "Film", zipped({"x.srt": srt("سلام")}))
+    api.add(2, "Film", zipped({"x.srt": srt("Hello")}), language="english")
+    api.add(3, "Film", zipped({"x.srt": srt("Één café").encode("cp1252")}), language="dutch")
+
+    result = await subtitles.fetch(tmp_path / "Film.mkv", MOVIE)
+
+    assert result == {"fa": "downloaded", "en": "downloaded", "nl": "downloaded"}
+    saved = {p.name: p.read_bytes().decode("utf-8") for p in tmp_path.iterdir()}
+    assert saved == {"Film.fa.srt": srt("سلام"), "Film.en.srt": srt("Hello"), "Film.nl.srt": srt("Één café")}
+    assert [r.url.path for r in api.requests].count("/api/v1/movies/search") == 1
+
+
+async def test_one_language_failing_keeps_the_others(api, tmp_path, monkeypatch):
+    languages(monkeypatch, "fa", "en", "nl")
+    movie(api)
+    api.add(2, "Film", zipped({"x.srt": srt("Hello")}), language="english")
+    api.override = lambda r: httpx.Response(500) if r.url.params.get("language") == "farsi_persian" else None
+
+    result = await subtitles.fetch(tmp_path / "Film.mkv", MOVIE)
+
+    assert result == {"fa": "failed", "en": "downloaded", "nl": "not_found"}
+    assert [p.name for p in tmp_path.iterdir()] == ["Film.en.srt"]
+
+
+async def test_picks_the_language_from_a_mixed_archive(api, tmp_path, monkeypatch):
+    languages(monkeypatch, "nl")
+    movie(api)
+    api.add(1, "Film", zipped({"Film.en.srt": srt("Hello"), "Film.nl.srt": srt("Hallo")}), language="dutch")
+
+    await subtitles.fetch(tmp_path / "Film.mkv", MOVIE)
+    assert (tmp_path / "Film.nl.srt").read_bytes().decode("utf-8") == srt("Hallo")
+
+
+def test_language_codes_are_cleaned_up():
+    assert subtitles._wanted_languages(["FA", "en", "en", "pt_br", "xx"]) == ["fa", "en", "pt-BR"]
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"), [(None, ("fa",)), ("fa, en,nl", ("fa", "en", "nl")), (" , ", ())]
+)
+def test_subtitle_languages_setting(monkeypatch, value, expected):
+    monkeypatch.delenv("SUBTITLE_LANGUAGES", raising=False)
+    if value is not None:
+        monkeypatch.setenv("SUBTITLE_LANGUAGES", value)
+    assert load_settings().subtitle_languages == expected
+
+
+@pytest.mark.parametrize("code", subtitles.LANGUAGES)
+def test_language_encodings_exist(code):
+    assert b"".decode(subtitles.LANGUAGES[code].encoding) == ""
+
+
+async def test_malformed_api_key_does_not_raise(api, tmp_path, monkeypatch):
+    monkeypatch.setattr(subtitles, "settings", dataclasses.replace(subtitles.settings, subsource_api_key="کلید"))
+    assert await subtitles.fetch(tmp_path / "Film.mkv", MOVIE) == {"fa": "failed"}

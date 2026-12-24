@@ -23,8 +23,8 @@ class JobStatus:
     speed_bps: float = 0.0
     error: str | None = None
     media: MediaInfo | None = None
-    # Outcome of the subtitle lookup; None if it hasn't run or is turned off.
-    subtitle: str | None = None
+    # Outcome per subtitle language; None if the lookup hasn't run or is turned off.
+    subtitles: dict[str, str] | None = None
     created_at: float = field(default_factory=time.time)
     updated_at: float = field(default_factory=time.time)
 
