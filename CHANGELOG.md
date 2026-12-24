@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.2.19](https://github.com/itsOmidKarami/jellygrab/compare/v0.2.18...v0.2.19) (2026-12-22)
+
+
+### Bug Fixes
+
+* **plugin:** queue series packs from the JellyGrab menu page ([#111](https://github.com/itsOmidKarami/jellygrab/issues/111)) ([b80c32b](https://github.com/itsOmidKarami/jellygrab/commit/b80c32b67566736608d9092b8e279ca2a72eb866))
+
+## [0.2.18](https://github.com/itsOmidKarami/jellygrab/compare/v0.2.17...v0.2.18) (2026-12-22)
+
+
+### Bug Fixes
+
+* **deps:** bump curl-cffi from 0.17.0 to 0.17.1 ([#107](https://github.com/itsOmidKarami/jellygrab/issues/107)) ([1841363](https://github.com/itsOmidKarami/jellygrab/commit/1841363758684d1b4dcbf66c3fe47c0a2d65b33b))
+* **deps:** bump fastapi from 0.165.0 to 0.168.1 ([#109](https://github.com/itsOmidKarami/jellygrab/issues/109)) ([87bf800](https://github.com/itsOmidKarami/jellygrab/commit/87bf800fd703fdcdfcc2d55f45c1ec5bad8504e4))
+
 ## [0.2.17](https://github.com/itsOmidKarami/jellygrab/compare/v0.2.16...v0.2.17) (2026-12-17)
 
 

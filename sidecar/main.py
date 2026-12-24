@@ -125,7 +125,13 @@ async def api_options(detail_url: str) -> list[dict]:
 
 @app.post("/api/download")
 async def api_download(req: DownloadRequest) -> dict:
-    job_id = await downloader.enqueue(title=req.title, url=req.url, kind=req.kind, year=req.year)
+    url = downloader.clean_url(req.url)
+    if not url:
+        # Series packs carry an empty `url`; their links are in `episodes`.
+        raise HTTPException(
+            400, "no valid download URL (series packs must be sent to /api/download/series-pack)"
+        )
+    job_id = await downloader.enqueue(title=req.title, url=url, kind=req.kind, year=req.year)
     return {"job_id": job_id}
 
 
@@ -145,6 +151,8 @@ class SeriesPackRequest(BaseModel):
 async def api_download_series_pack(req: SeriesPackRequest) -> dict:
     if not req.episodes:
         raise HTTPException(400, "episodes is required")
+    if not any(downloader.clean_url(ep.url) for ep in req.episodes):
+        raise HTTPException(400, "no episode has a valid download URL")
     job_ids, skipped = await downloader.enqueue_series_pack(
         title=req.title,
         year=req.year,
