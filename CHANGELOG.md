@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.20](https://github.com/itsOmidKarami/jellygrab/compare/v0.2.19...v0.2.20) (2026-12-30)
+
+
+### Bug Fixes
+
+* **deps:** bump fastapi from 0.168.1 to 0.168.4 ([#115](https://github.com/itsOmidKarami/jellygrab/issues/115)) ([acad6e1](https://github.com/itsOmidKarami/jellygrab/commit/acad6e1048f4ad5189d239ab96fe3b1d3cf11e21))
+
 ## [0.2.19](https://github.com/itsOmidKarami/jellygrab/compare/v0.2.18...v0.2.19) (2026-12-22)
 
 
