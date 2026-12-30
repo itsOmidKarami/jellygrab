@@ -4,6 +4,7 @@ import time
 from pathlib import Path
 from urllib.parse import unquote, urlparse
 
+import subtitles
 from config import settings
 from curl_cffi.requests import AsyncSession
 from curl_cffi.requests.exceptions import RequestException
@@ -86,7 +87,12 @@ def _resolve_target(title: str, url: str, kind: str, year: str | None) -> Path:
 async def enqueue(title: str, url: str, kind: str = "unknown", year: str | None = None) -> str:
     target_path = _resolve_target(title, url, kind, year)
     target_path.parent.mkdir(parents=True, exist_ok=True)
-    job = await queue.create(title=title, url=url, target_path=str(target_path))
+    job = await queue.create(
+        title=title,
+        url=url,
+        target_path=str(target_path),
+        media=subtitles.MediaInfo(title=title, year=year, kind=kind),
+    )
     log.info("job %s queued: %s -> %s", job.id, title, target_path)
     _start(job.id)
     return job.id
@@ -151,7 +157,12 @@ async def enqueue_series_pack(
             ep_title = f"{title} S{season_n:02d}E{ep_num:02d}"
         else:
             ep_title = f"{title} (S{season or '?'}E{ep.get('episode') or '?'})"
-        job = await queue.create_unless_active(title=ep_title, url=url, target_path=str(target))
+        job = await queue.create_unless_active(
+            title=ep_title,
+            url=url,
+            target_path=str(target),
+            media=subtitles.MediaInfo(title=title, year=year, kind="series", season=season_n, episode=ep_num),
+        )
         if job is None:
             skipped += 1
             continue
@@ -162,6 +173,7 @@ async def enqueue_series_pack(
 
 
 async def _run_download(job_id: str) -> None:
+    job = queue.get(job_id)
     try:
         async with _slots:
             completed = await _download(job_id)
@@ -174,9 +186,13 @@ async def _run_download(job_id: str) -> None:
         # Runs as a fire-and-forget task, so nothing else would ever see this.
         log.exception("job %s: download task crashed", job_id)
         raise
-    # Refresh after releasing the slot so the next queued job can start. Kept
-    # outside the try above so a cancel here can't mark a finished job "cancelled".
+    # Fetch subtitles and refresh after releasing the slot so the next queued job
+    # can start. Kept outside the try above so a cancel here can't mark a finished job "cancelled".
     if completed:
+        if job is not None and job.media is not None:
+            # Before the refresh, so Jellyfin sees the video and subtitles together.
+            result = await subtitles.fetch(Path(job.target_path), job.media)
+            await queue.update(job_id, subtitles=result)
         try:
             await jellyfin.refresh_library()
         except Exception as exc:  # noqa: BLE001
