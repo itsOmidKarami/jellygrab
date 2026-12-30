@@ -5,6 +5,7 @@ from contextlib import asynccontextmanager
 
 import downloader
 import keepalive
+import telegram_bot
 from config import settings
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
@@ -32,15 +33,13 @@ def _ensure_cookies_file() -> None:
 async def lifespan(_: FastAPI):
     _ensure_cookies_file()
     await scraper.startup()
-    keepalive_task = asyncio.create_task(keepalive.loop())
+    background = [asyncio.create_task(keepalive.loop()), asyncio.create_task(telegram_bot.run(_bot_backend()))]
     try:
         yield
     finally:
-        keepalive_task.cancel()
-        try:
-            await keepalive_task
-        except asyncio.CancelledError:
-            pass
+        for task in background:
+            task.cancel()
+        await asyncio.gather(*background, return_exceptions=True)
         await scraper.shutdown()
 
 
@@ -192,6 +191,32 @@ async def api_job_cancel(job_id: str) -> dict:
 async def api_jobs_clear() -> dict:
     cleared = await queue.clear_finished()
     return {"cleared": cleared}
+
+
+def _bot_backend() -> telegram_bot.Backend:
+    """The Telegram bot goes through the same route functions as the web UI."""
+
+    async def download(hit: dict, option: dict) -> dict:
+        return await api_download(
+            DownloadRequest(title=hit["title"], url=option["url"], kind=hit["kind"], year=hit["year"])
+        )
+
+    async def download_pack(hit: dict, option: dict) -> dict:
+        return await api_download_series_pack(
+            SeriesPackRequest(
+                title=hit["title"], year=hit["year"], season=option["season"], episodes=option["episodes"]
+            )
+        )
+
+    return telegram_bot.Backend(
+        search=api_search,
+        options=api_options,
+        download=download,
+        download_pack=download_pack,
+        jobs=api_jobs,
+        cancel=api_job_cancel,
+        clear=api_jobs_clear,
+    )
 
 
 @app.get("/api/session-status")

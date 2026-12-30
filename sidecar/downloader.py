@@ -1,14 +1,17 @@
 import asyncio
 import logging
 import time
+from collections.abc import Callable
+from dataclasses import dataclass, field
 from pathlib import Path
 from urllib.parse import unquote, urlparse
 
+import subtitles
 from config import settings
 from curl_cffi.requests import AsyncSession
 from curl_cffi.requests.exceptions import RequestException
 from jellyfin_client import jellyfin
-from job_queue import queue
+from job_queue import JobStatus, queue
 from scrapers.nama import session as nama_session
 from scrapers.nama.scraper import cookie_jar
 
@@ -30,6 +33,22 @@ STALL_TIMEOUT_SEC = 300
 _slots = asyncio.Semaphore(settings.max_concurrent_downloads)
 # Running download tasks by job id, so a job can be cancelled.
 _tasks: dict[str, asyncio.Task] = {}
+
+
+@dataclass
+class Batch:
+    """The jobs of one download request: a movie, or the episodes of a season pack."""
+
+    jobs: list[JobStatus]
+    pending: set[str] = field(init=False)
+
+    def __post_init__(self) -> None:
+        self.pending = {job.id for job in self.jobs}
+
+
+_batches: dict[str, Batch] = {}  # by job id
+# Called when every job of a batch has ended, including its subtitle lookups.
+batch_listeners: list[Callable[[Batch], None]] = []
 
 
 def clean_url(url: str | None) -> str | None:
@@ -86,16 +105,34 @@ def _resolve_target(title: str, url: str, kind: str, year: str | None) -> Path:
 async def enqueue(title: str, url: str, kind: str = "unknown", year: str | None = None) -> str:
     target_path = _resolve_target(title, url, kind, year)
     target_path.parent.mkdir(parents=True, exist_ok=True)
-    job = await queue.create(title=title, url=url, target_path=str(target_path))
+    job = await queue.create(
+        title=title,
+        url=url,
+        target_path=str(target_path),
+        media=subtitles.MediaInfo(title=title, year=year, kind=kind),
+    )
     log.info("job %s queued: %s -> %s", job.id, title, target_path)
-    _start(job.id)
+    _start(Batch([job]))
     return job.id
 
 
-def _start(job_id: str) -> None:
-    task = asyncio.create_task(_run_download(job_id))
-    _tasks[job_id] = task
-    task.add_done_callback(lambda _: _tasks.pop(job_id, None))
+def _start(batch: Batch) -> None:
+    for job in batch.jobs:
+        task = asyncio.create_task(_run_download(job.id))
+        _tasks[job.id] = task
+        _batches[job.id] = batch
+        task.add_done_callback(lambda _, job_id=job.id: _ended(job_id))
+
+
+def _ended(job_id: str) -> None:
+    _tasks.pop(job_id, None)
+    batch = _batches.pop(job_id, None)
+    if batch is None:
+        return
+    batch.pending.discard(job_id)
+    if not batch.pending:
+        for listener in batch_listeners:
+            listener(batch)
 
 
 def cancel(job_id: str) -> bool:
@@ -135,7 +172,7 @@ async def enqueue_series_pack(
     base = _series_folder(title, year) / season_dir_name
     base.mkdir(parents=True, exist_ok=True)
 
-    job_ids: list[str] = []
+    jobs: list[JobStatus] = []
     skipped = 0
     for ep in episodes:
         url = clean_url(ep.get("url"))
@@ -151,17 +188,23 @@ async def enqueue_series_pack(
             ep_title = f"{title} S{season_n:02d}E{ep_num:02d}"
         else:
             ep_title = f"{title} (S{season or '?'}E{ep.get('episode') or '?'})"
-        job = await queue.create_unless_active(title=ep_title, url=url, target_path=str(target))
+        job = await queue.create_unless_active(
+            title=ep_title,
+            url=url,
+            target_path=str(target),
+            media=subtitles.MediaInfo(title=title, year=year, kind="series", season=season_n, episode=ep_num),
+        )
         if job is None:
             skipped += 1
             continue
         log.info("job %s queued: %s -> %s", job.id, ep_title, target)
-        _start(job.id)
-        job_ids.append(job.id)
-    return job_ids, skipped
+        jobs.append(job)
+    _start(Batch(jobs))
+    return [job.id for job in jobs], skipped
 
 
 async def _run_download(job_id: str) -> None:
+    job = queue.get(job_id)
     try:
         async with _slots:
             completed = await _download(job_id)
@@ -174,9 +217,13 @@ async def _run_download(job_id: str) -> None:
         # Runs as a fire-and-forget task, so nothing else would ever see this.
         log.exception("job %s: download task crashed", job_id)
         raise
-    # Refresh after releasing the slot so the next queued job can start. Kept
-    # outside the try above so a cancel here can't mark a finished job "cancelled".
+    # Fetch subtitles and refresh after releasing the slot so the next queued job
+    # can start. Kept outside the try above so a cancel here can't mark a finished job "cancelled".
     if completed:
+        if job is not None and job.media is not None:
+            # Before the refresh, so Jellyfin sees the video and subtitles together.
+            # Set on the job itself: it may have been cleared from the queue by now.
+            job.subtitles = await subtitles.fetch(Path(job.target_path), job.media)
         try:
             await jellyfin.refresh_library()
         except Exception as exc:  # noqa: BLE001

@@ -44,7 +44,8 @@ jellygrab/
 ├── jellyfin-plugin/        # Jellyfin .NET plugin (C#)
 ├── docker-compose.yml      # Runs the whole stack
 └── docs/
-    └── scrapers.md         # How to write your own scraper
+    ├── scrapers.md         # How to write your own scraper
+    └── telegram.md         # How to set up the Telegram bot
 ```
 
 ## Quick Start
@@ -55,6 +56,34 @@ jellygrab/
 3. Install the plugin via the Jellyfin catalog (recommended) or manually — see
    [jellyfin-plugin/README.md](jellyfin-plugin/README.md)
 4. In Jellyfin: Dashboard → Plugins → My Plugins → JellyGrab → set the sidecar URL
+
+## Subtitles
+
+JellyGrab can download subtitles from [subsource.net](https://subsource.net) for each
+finished movie or episode. Set these in `.env`:
+
+- `SUBSOURCE_API_KEY`: free, from the API tab of your SubSource account. Without it,
+  no subtitles are downloaded.
+- `SUBTITLE_LANGUAGES`: comma-separated language codes, e.g. `fa,en,nl` for Persian,
+  English and Dutch. Defaults to `fa`. The supported codes are listed in
+  `sidecar/subtitles.py`.
+
+Each language is saved next to the video as `<video name>.<language>.srt`, in UTF-8.
+If one isn't found the video is kept as is; the reason is in the sidecar log. Uploads
+that are `.rar` archives or have no `.srt` inside are skipped.
+
+## Telegram Bot
+
+Search, download and watch the queue from a Telegram chat, and get a message when a
+download finishes. Create a bot with [@BotFather](https://t.me/BotFather), then set these
+in `.env`:
+
+- `TELEGRAM_BOT_TOKEN`: the bot's token. Without it the bot is off.
+- `TELEGRAM_ALLOWED_USERS`: comma-separated numeric IDs of the users who may use it. The
+  bot tells you your ID when you message it.
+
+See [docs/telegram.md](docs/telegram.md) for the full setup, adding users and
+troubleshooting.
 
 ## Included Scrapers
 
